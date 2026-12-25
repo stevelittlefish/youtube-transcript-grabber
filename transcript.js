@@ -6,7 +6,12 @@ async function grabTranscript() {
   }
 
   const visible = (element) => element && element.getClientRects().length > 0;
-  const panelSelector = 'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"], ytd-engagement-panel-section-list-renderer [data-target-id="PAmodern_transcript_view"]';
+  // YouTube moves the modern transcript ID between the outer panel and its contents.
+  const panelSelector = [
+    'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]',
+    'ytd-engagement-panel-section-list-renderer[target-id="PAmodern_transcript_view"]',
+    'ytd-engagement-panel-section-list-renderer [data-target-id="PAmodern_transcript_view"]'
+  ].join(", ");
   const panel = () => [...document.querySelectorAll(panelSelector)].find(visible);
   const read = () => {
     const root = panel();
@@ -21,7 +26,10 @@ async function grabTranscript() {
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const deadline = Date.now() + 15000;
-  let nextClick = 0;
+  // YouTube sometimes opens an empty panel that only fills after another click.
+  // Leave a loading panel alone for a bit first; constant clicking just makes it twitch.
+  const retryDelay = 3000;
+  let nextClick = panel() ? Date.now() + retryDelay : 0;
   let expanded = false;
   let previous = "";
   let stableSince = 0;
@@ -39,7 +47,7 @@ async function grabTranscript() {
       }
     } else {
       previous = "";
-      if (!panel() && Date.now() >= nextClick) {
+      if (Date.now() >= nextClick) {
         if (!expanded) {
           const more = document.querySelector("ytd-watch-metadata #description-inline-expander #expand");
           if (visible(more)) {
@@ -55,7 +63,7 @@ async function grabTranscript() {
         )].find(visible);
         if (button) {
           button.click();
-          nextClick = Date.now() + 1500;
+          nextClick = Date.now() + retryDelay;
         }
       }
     }
